@@ -1,0 +1,48 @@
+{
+  "round": 1,
+  "scope_summary": "Implemented the approved additive v2 change: messagev2.Entity gained URL *string plus EntityTypeTextURL = \"textEntityTypeTextUrl\" (plain string const, no TDLib import); Entity.marshal emits \"url\" only when URL is non-nil (empty string emitted as \"url\": \"\"); entity validation gained the two symmetric type-bound rules (url on non-text-url invalid, text-url without url invalid, empty url valid); v2FormattedTextFor copies client.TextEntityTypeTextUrl.Url verbatim (no trim/escape/resolve/scheme filter/truncation), leaving URL nil for every other type; README gained a v2 opt-in section covering schemaVersion: 2, the preserved url fact, absent items (link preview, media file data, URL fetching, scheme filtering, field truncation) and the consumer trust boundary. NOT done, per non-goals: no link preview/thumbnail/media projection, no URL resolving/expanding/fetching, no SSRF defense or scheme allowlist, no v3 schema or endpoint redaction, no queue/retry/timeout/HMAC/endpoint-selection change, and v1 untouched. Pending CI (Windows cannot compile go-tdlib): go vet ./..., go test ./internal/..., focused handler tests.",
+  "changes": [
+    {
+      "file": "internal/service/push/messagev2/model.go",
+      "intent": "Add EntityTypeTextURL const and Entity.URL *string with documented nil-vs-empty semantics and untrusted-data note",
+      "spec_clause": "design.md §Model"
+    },
+    {
+      "file": "internal/service/push/messagev2/serializer.go",
+      "intent": "Entity.marshal adds url only when non-nil (verbatim, empty preserved); Content.validate adds the two symmetric type-bound url rules with no URL content validation",
+      "spec_clause": "design.md §Serialization, §Validation"
+    },
+    {
+      "file": "internal/app/handler/projection_v2.go",
+      "intent": "v2FormattedTextFor maps *client.TextEntityTypeTextUrl.Url verbatim into Entity.URL; all other entity types leave URL nil",
+      "spec_clause": "design.md §Projection"
+    },
+    {
+      "file": "internal/service/push/messagev2/serializer_test.go",
+      "intent": "RED-first tests: url emitted verbatim, url:\"\" stays present, url omitted on other types; both malformed shapes rejected, empty passes (shared entityNotification helper, red-path comments)",
+      "spec_clause": "design.md §Test Strategy, §Serialization, §Validation"
+    },
+    {
+      "file": "internal/app/handler/projection_v2_test.go",
+      "intent": "RED-first projection tests: https://, tg:// and empty URLs preserved verbatim; visible textEntityTypeUrl has nil URL and no url key on the wire; link_preview absence regression",
+      "spec_clause": "design.md §Test Strategy"
+    },
+    {
+      "file": "internal/service/push/webhook_test.go",
+      "intent": "Delivery regression: same event through v1 and v2 endpoints; v1 body byte-identical to the pre-change frozen wire, v2 body carries url; mutation-proven red",
+      "spec_clause": "design.md §Test Strategy, §Compatibility"
+    },
+    {
+      "file": "internal/service/push/README.md",
+      "intent": "New v2 opt-in section: schemaVersion: 2 per target, preserved textEntityTypeTextUrl.url verbatim (any scheme, present-but-empty), absent items, untrusted-URL trust boundary",
+      "spec_clause": "design.md §Scope, §Security And Trust"
+    },
+    {
+      "file": ".trellis/tasks/12-09-webhook-v2-text-link-url/progress.md",
+      "intent": "RED/GREEN evidence per behavior (commands + failure output) plus pending-CI list",
+      "spec_clause": "implement.md §RED/GREEN Evidence"
+    }
+  ],
+  "test_notes": "Local (Windows, pure-Go packages): gofmt -l on all three touched packages produced no output; go test ./internal/service/push/messagev2 ./internal/service/push -count=1 passed 78 tests; go vet ./internal/service/push/... clean. Serializer tests were proven red before the serializer change (6 failures: missing url key, missing url:\"\", and nil-error on both invalid shapes) and green after. The delivery test was proven red by mutation (url branch disabled in Entity.marshal → contains-assertion failed) per quality-guidelines F2; the projection test's red path is structural (pre-change projection built Entity without URL so NotNil(URL) fails on nil). These tests verify the wire facts and validation boundaries specified in design.md; they are not evidence of architectural compliance — the messagev2-no-TDLib-import and no-field-rewriting gates hold by inspection of the diff, and reviewer judgment is the arbiter. go vet ./... and go test ./internal/... remain pending Linux CI because go-tdlib is cgo-only and does not build on Windows; handler code and test API usage were statically verified against the go-tdlib v0.7.6 module cache.",
+  "finding_responses": []
+}

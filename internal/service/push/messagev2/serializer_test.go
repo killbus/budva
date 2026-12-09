@@ -551,3 +551,124 @@ func assertWireClean(t *testing.T, data []byte) {
 		require.NotContains(t, string(data), forbidden, "forbidden token %s in v2 wire JSON", forbidden)
 	}
 }
+
+func strPtr(v string) *string { return &v }
+
+// entityNotification builds one minimal valid snapshot carrying exactly one
+// text entity, so per-entity wire facts and validation rules are isolated.
+func entityNotification(t *testing.T, e Entity) *Notification {
+	t.Helper()
+	return &Notification{
+		Event:      EventNew,
+		OccurredAt: ts(t, time.RFC3339, "2026-10-13T08:00:00Z"),
+		Message: &Message{
+			ChatID: -100123, MessageID: 456,
+			SentAt: &[]time.Time{ts(t, time.RFC3339, "2026-10-13T07:59:00Z")}[0],
+			Content: &Content{
+				Type: "messageText",
+				FormattedText: &FormattedText{
+					Text:     "anchor",
+					Entities: []Entity{e},
+				},
+			},
+		},
+	}
+}
+
+// RED: the hidden-anchor target is a v2 fact. url is emitted only for
+// EntityTypeTextURL and an empty target stays present as "": red path is the
+// pre-fact renderer, which omitted the url key entirely (the key-presence
+// assertions failed); recorded in progress.md.
+func TestMarshalNotification_EntityURLFact(t *testing.T) {
+	t.Parallel()
+
+	decodeEntities := func(t *testing.T, data []byte) []map[string]any {
+		t.Helper()
+		var got struct {
+			Message struct {
+				Content struct {
+					FormattedText struct {
+						Entities []map[string]any `json:"entities"`
+					} `json:"formatted_text"`
+				} `json:"content"`
+			} `json:"message"`
+		}
+		require.NoError(t, json.Unmarshal(data, &got))
+		return got.Message.Content.FormattedText.Entities
+	}
+
+	t.Run("text-url emits url verbatim", func(t *testing.T) {
+		t.Parallel()
+		data, err := MarshalNotification(entityNotification(t, Entity{
+			Offset: 0, Length: 3, Type: EntityTypeTextURL, URL: strPtr("https://example.com/a"),
+		}))
+		require.NoError(t, err)
+		require.Contains(t, string(data), `"url":"https://example.com/a"`)
+		ents := decodeEntities(t, data)
+		require.Len(t, ents, 1)
+		require.Equal(t, "https://example.com/a", ents[0]["url"])
+	})
+
+	t.Run("empty text-url target stays present", func(t *testing.T) {
+		t.Parallel()
+		// The byte-level "url":"" pins present-but-empty against an omitempty
+		// regression that would erase the not-applicable/empty distinction.
+		data, err := MarshalNotification(entityNotification(t, Entity{
+			Offset: 0, Length: 3, Type: EntityTypeTextURL, URL: strPtr(""),
+		}))
+		require.NoError(t, err)
+		require.Contains(t, string(data), `"url":""`)
+		ents := decodeEntities(t, data)
+		require.Len(t, ents, 1)
+		require.Equal(t, "", ents[0]["url"])
+	})
+
+	t.Run("other entity omits url", func(t *testing.T) {
+		t.Parallel()
+		data, err := MarshalNotification(entityNotification(t, Entity{
+			Offset: 0, Length: 3, Type: "textEntityTypeBold",
+		}))
+		require.NoError(t, err)
+		ents := decodeEntities(t, data)
+		require.Len(t, ents, 1)
+		_, ok := ents[0]["url"]
+		require.False(t, ok, "non-text-url entity must omit url")
+	})
+}
+
+// RED: the url fact is type-bound in both directions. Red path is the
+// pre-fact validation, which accepted both malformed shapes: a non-text-url
+// entity carrying a URL and a text-url entity without one. An empty target
+// stays valid because present-but-empty beats absent.
+func TestMarshalNotification_EntityURLValidation(t *testing.T) {
+	t.Parallel()
+
+	invalid := []struct {
+		name string
+		ent  Entity
+	}{
+		{
+			name: "url on non-text-url entity",
+			ent:  Entity{Offset: 0, Length: 3, Type: "textEntityTypeBold", URL: strPtr("https://example.com")},
+		},
+		{
+			name: "text-url without url",
+			ent:  Entity{Offset: 0, Length: 3, Type: EntityTypeTextURL},
+		},
+	}
+	for _, tt := range invalid {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := MarshalNotification(entityNotification(t, tt.ent))
+			require.ErrorIs(t, err, ErrInvalidNotification)
+		})
+	}
+
+	t.Run("empty url on text-url passes", func(t *testing.T) {
+		t.Parallel()
+		_, err := MarshalNotification(entityNotification(t, Entity{
+			Offset: 0, Length: 3, Type: EntityTypeTextURL, URL: strPtr(""),
+		}))
+		require.NoError(t, err)
+	})
+}

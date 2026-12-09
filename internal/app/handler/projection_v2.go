@@ -214,7 +214,8 @@ func v2ContentFor(c client.MessageContent) *messagev2.Content {
 
 // v2FormattedTextFor copies the text and the bounded entity discriminators.
 // Entity offsets and lengths are TDLib UTF-16 code units and are copied
-// verbatim; an out-of-bounds entity type is omitted.
+// verbatim; an out-of-bounds entity type is omitted. A hidden anchor
+// (textEntityTypeTextUrl) additionally carries its target URL verbatim.
 func v2FormattedTextFor(ft *client.FormattedText) *messagev2.FormattedText {
 	if ft == nil {
 		return nil
@@ -228,7 +229,15 @@ func v2FormattedTextFor(ft *client.FormattedText) *messagev2.FormattedText {
 		if t == "" || messagev2.ValidateDiscriminator(t) != nil {
 			continue
 		}
-		out.Entities = append(out.Entities, messagev2.Entity{Offset: e.Offset, Length: e.Length, Type: t})
+		entity := messagev2.Entity{Offset: e.Offset, Length: e.Length, Type: t}
+		// A hidden anchor carries its target in the entity. The URL is
+		// untrusted source data copied verbatim: no trim, escape, resolve,
+		// scheme filter, or truncation. Every other type leaves URL nil.
+		if textURL, ok := e.Type.(*client.TextEntityTypeTextUrl); ok {
+			url := textURL.Url
+			entity.URL = &url
+		}
+		out.Entities = append(out.Entities, entity)
 	}
 	return out
 }

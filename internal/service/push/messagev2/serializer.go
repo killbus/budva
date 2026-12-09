@@ -132,11 +132,18 @@ func (f *FormattedText) marshal() map[string]any {
 }
 
 func (e *Entity) marshal() map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		"offset": e.Offset,
 		"length": e.Length,
 		"type":   e.Type,
 	}
+	// A non-nil URL is a present fact even when the target is the empty
+	// string; nil stays absent. The value is copied verbatim, never
+	// validated, filtered, or truncated.
+	if e.URL != nil {
+		out["url"] = *e.URL
+	}
+	return out
 }
 
 func (r *ReplyTo) marshal() map[string]any {
@@ -344,6 +351,15 @@ func (c *Content) validate() error {
 			}
 			if err := ValidateDiscriminator(e.Type); err != nil {
 				return fmt.Errorf("%w: entity.type: %v", ErrInvalidNotification, err)
+			}
+			// The url fact is type-bound in both directions. An empty
+			// target passes: present-but-empty beats absent. The URL value
+			// itself is never content-validated.
+			if e.URL != nil && e.Type != EntityTypeTextURL {
+				return fmt.Errorf("%w: entity.url on non-text-url entity", ErrInvalidNotification)
+			}
+			if e.Type == EntityTypeTextURL && e.URL == nil {
+				return fmt.Errorf("%w: text-url entity without url", ErrInvalidNotification)
 			}
 		}
 	}
