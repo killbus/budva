@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "verify each new test has a known red path"}
+{"file": ".trellis/tasks/12-09-webhook-v2-text-link-url/research/url-facts.md", "reason": "check no field-level rewriting or scheme filtering was introduced"}

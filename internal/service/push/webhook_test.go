@@ -485,6 +485,82 @@ type capturedTest struct {
 	body   []byte
 }
 
+// RED: for the same source fact the v2-selected endpoint body carries the new
+// textEntityTypeTextUrl url fact while the v1-selected sibling body stays
+// byte-identical to the pre-change v1 rendering (the v1 envelope never gained
+// a field). Red path: before the model change this failed to compile; after
+// it, mutation candidates are dropping the url key from Entity.marshal (v2
+// assertion fails) or adding url to the v1 envelope (byte-identity fails).
+func TestWebhookSink_TextLinkURLV2OnlyV1Unchanged(t *testing.T) {
+	t.Parallel()
+
+	occurredAt := time.Date(2026, time.October, 13, 8, 0, 0, 0, time.UTC)
+	env := Envelope{
+		SchemaVersion: SchemaVersion,
+		Event:         EventNew,
+		ChatID:        100,
+		MessageID:     1,
+		OccurredAt:    occurredAt,
+		Text:          "anchor",
+	}
+	v2 := &messagev2.Notification{
+		SchemaVersion: messagev2.SchemaVersion,
+		Event:         messagev2.EventNew,
+		OccurredAt:    occurredAt,
+		Message: &messagev2.Message{
+			ChatID:    100,
+			MessageID: 1,
+			SentAt:    &occurredAt,
+			Content: &messagev2.Content{
+				Type: "messageText",
+				FormattedText: &messagev2.FormattedText{
+					Text: "anchor",
+					Entities: []messagev2.Entity{{
+						Offset: 0, Length: 6,
+						Type: messagev2.EntityTypeTextURL,
+						URL:  strPtrP("https://example.com/a"),
+					}},
+				},
+			},
+		},
+	}
+
+	// The pre-change v1 wire for this exact envelope: six keys, no url,
+	// byte-for-byte the rendering v1 must keep emitting.
+	const wantV1Body = `{"schema_version":1,"event":"new","chat_id":100,"message_id":1,"occurred_at":"2026-10-13T08:00:00Z","text":"anchor"}`
+
+	attempts := make(chan capturedTest, 2)
+	transport := &schemaCaptureTransport{store: attempts}
+
+	v1sink := NewWebhookSink(WebhookConfig{
+		URL:    "https://push.example.test/events",
+		Schema: DeliverySchemaV1,
+		Client: &http.Client{Transport: transport},
+	})
+	require.NoError(t, v1sink.Push(context.Background(), RenderedEnvelope{Envelope: env, V2: v2}))
+
+	v2sink := NewWebhookSink(WebhookConfig{
+		URL:    "https://push.example.test/events",
+		Schema: DeliverySchemaV2,
+		Client: &http.Client{Transport: transport},
+	})
+	require.NoError(t, v2sink.Push(context.Background(), RenderedEnvelope{Envelope: env, V2: v2}))
+
+	gotV1 := <-attempts
+	require.Equal(t, 1, gotV1.schema)
+	require.Equal(t, wantV1Body, string(gotV1.body), "v1 wire must stay byte-identical")
+	require.NotContains(t, string(gotV1.body), "url")
+
+	gotV2 := <-attempts
+	require.Equal(t, 2, gotV2.schema)
+	require.Contains(t, string(gotV2.body), `"url":"https://example.com/a"`)
+	require.Contains(t, string(gotV2.body), `"type":"textEntityTypeTextUrl"`)
+	require.Contains(t, string(gotV2.body), `"schema_version":2`)
+}
+
+// strPtrP is a *string helper for the push package tests.
+func strPtrP(v string) *string { return &v }
+
 type bodyCaptureTransport struct {
 	attempts chan []byte
 }

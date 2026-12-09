@@ -1,0 +1,32 @@
+{
+  "id": "webhook-v2-text-link-url",
+  "name": "webhook-v2-text-link-url",
+  "title": "Preserve text_link URL in webhook v2",
+  "description": "Make the v2 webhook Message fact preserve the source TextEntityTypeTextUrl target URL verbatim, keep v1 unchanged, and forbid delivery-layer scheme filtering or per-field truncation; document the remaining lossy boundaries (link preview and media file data) and lock the behavior with contract tests.",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "v2 Message projection/model/serializer/tests/docs; v1 and delivery behavior unchanged",
+  "package": null,
+  "priority": "P2",
+  "creator": "killbus",
+  "assignee": "killbus",
+  "createdAt": "2026-12-09",
+  "completedAt": null,
+  "branch": "feat/webhook-v2-text-link-url",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "internal/service/push/messagev2/model.go",
+    "internal/service/push/messagev2/serializer.go",
+    "internal/app/handler/projection_v2.go",
+    "internal/app/handler/projection_v2_test.go",
+    "internal/service/push/README.md"
+  ],
+  "notes": "Created after a dbs-chatroom round with live fact-check and adversarial audit. Decision: preserve TextEntityTypeTextUrl.Url verbatim as an additive v2 entity field; no scheme allowlist, per-field length cap, truncation, URL fetch, or link-preview projection. v1 stays unchanged. Evidence is in research/url-facts.md. Paseo loop initialized in .trellis/.runtime/loops/. Design Reviewer (agent 8c5b4907-355c-47bb-96cc-f9891ef48836) PASS round 1 (D1-D8 met); human approved design sha256 0a14e02499a691ef2bf6e8df17ab230989c7ca9f76d75ab62b1df8e88632bdfa. Implementer (agent f3ab3ae0-f3c0-4d97-8328-efe34e7d59ed) round 1 complete: model/serializer/projection/tests/README, v1 frozen. Code Reviewer (agent d2be90b2-b447-406d-8815-2fb523fd308d) PASS round 1 with no blocking findings (review/findings.json). Local gates green: gofmt clean, 78 push tests passed, vet clean on push packages. Linux CI still required for go vet ./... and go test ./internal/... (go-tdlib is cgo-only). Nothing committed, pushed, or merged.",
+  "meta": {}
+}

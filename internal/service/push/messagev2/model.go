@@ -19,6 +19,11 @@ const SchemaVersion = 2
 // projected as a pinned TDLib content type.
 const UnknownContentType = "unknown"
 
+// EntityTypeTextURL is the bounded discriminator for a text entity that
+// carries its target URL in the entity itself (a hidden anchor). It lives
+// here so validation stays in this package without a TDLib import.
+const EntityTypeTextURL = "textEntityTypeTextUrl"
+
 // MaxDiscriminatorBytes is the frozen maximum length in UTF-8 bytes for
 // bounded source discriminators: unknown-content source_type and entity types.
 const MaxDiscriminatorBytes = 128
@@ -133,6 +138,12 @@ type Entity struct {
 	Length int32
 	// Type is the bounded TextEntityType discriminator.
 	Type string
+	// URL is the source target for EntityTypeTextURL. Nil means the entity
+	// type does not carry a URL; a non-nil pointer may point at an empty
+	// string, which is a present fact, not an absent one. The value is
+	// untrusted source data: it is copied verbatim and never validated,
+	// fetched, or rewritten here.
+	URL *string
 }
 
 // ReplyTo is the shallow reply context.

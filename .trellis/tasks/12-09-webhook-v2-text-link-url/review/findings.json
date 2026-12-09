@@ -1,0 +1,42 @@
+{
+  "done": true,
+  "verdict": "PASS",
+  "round": 1,
+  "system_context": {
+    "production_entries": [
+      "cmd/engine/main.go:226 — engine starts handlerService.Run(ctx) on the TDLib business-update loop",
+      "internal/app/handler/service.go:157 — Service.Run consumes telegramRepo.Updates() and dispatches each update",
+      "internal/app/handler/service.go:211 — OnNewMessage is the source-message entry that projects and submits v2 facts"
+    ],
+    "upstream_callers": [
+      "internal/infra/telegram/repo.go:152 — Repo.Updates() provides the shared filtered business-update channel consumed by Service.Run",
+      "cmd/engine/main.go:138 — handler.New(...) wires the telegram repo and push generation into the handler service",
+      "internal/app/handler/service.go:258 — new-message v2 submission calls v2SnapshotFor (also :355 single message, :615/:627 album, :756/:778 edited)"
+    ],
+    "downstream_dependencies": [
+      "internal/app/handler/projection_v2.go:219 — v2FormattedTextFor projects entities into messagev2.Entity",
+      "internal/app/handler/projection_v2.go:236 — TextEntityTypeTextUrl branch copies the source Url verbatim",
+      "internal/service/push/dispatcher.go:115 — Generation.SubmitV2 enqueues the RenderedEnvelope",
+      "internal/service/push/dispatcher.go:214 — runWorker invokes the endpoint sink",
+      "internal/service/push/delivery.go:143 — WebhookSink.Push renders via RenderPayload (delivery.go:46)",
+      "internal/service/push/messagev2/serializer.go:26 — MarshalNotification validates then serializes",
+      "internal/service/push/messagev2/serializer.go:134 — Entity.marshal emits url only when non-nil",
+      "internal/service/push/messagev2/serializer.go:330 — Content.validate enforces the two type-bound url rules",
+      "internal/service/push/messagev2/model.go:25 — EntityTypeTextURL constant keeps validation TDLib-free",
+      "internal/service/push/messagev2/model.go:146 — Entity.URL is the nil-vs-empty fact carrier"
+    ],
+    "module_and_spec_responsibility": "design.md §Scope and §Contract assign: the handler projection owns TDLib-to-source-fact mapping; messagev2 owns validation and deterministic serialization and stays TDLib-free; push delivery alone selects the endpoint schema and performs no field rewriting; v1 remains the default. The diff keeps every change inside those boundaries (model, serializer, projection, README, tests) and adds no delivery-layer filtering, truncation, resolution, or fetching."
+  },
+  "spec_conformance_summary": "Every design clause is implemented as written: Entity.URL *string with nil-vs-empty semantics, EntityTypeTextURL constant inside messagev2 (no TDLib import), verbatim projection only for TextEntityTypeTextUrl, conditional url serialization with empty string preserved, symmetric type-bound validation, and an untouched v1 envelope and delivery layer.",
+  "test_assertion_review": "Diff touches test files only by appending cases (projection_v2_test.go +82, serializer_test.go +121, webhook_test.go +76; zero deletions or loosened assertions). The new assertions pin: text-url url emitted verbatim including tg:// and the empty string, url omitted for textEntityTypeUrl and other entity types, both malformed entity shapes rejected by MarshalNotification, and the v1 wire byte-identical to the frozen pre-change body. These match design.md §Serialization, §Validation, §Test Strategy and the PRD acceptance criteria. messagev2 and push tests ran green locally (78 passed); handler projection tests cannot build on Windows (go-tdlib cgo) and their red path is documented as structural. The pre-existing assertWireClean helper still lists https:// as a forbidden token but is only applied to fixtures without text-url entities, so it neither weakens nor contradicts the new contract.",
+  "blocking_findings": [],
+  "resolved_previous": [],
+  "withdrawn": [],
+  "follow_ups": [],
+  "discarded_count": {
+    "unreachable": 1,
+    "out_of_scope": 0,
+    "no_clause": 2
+  },
+  "escalation_reason": ""
+}

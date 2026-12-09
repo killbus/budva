@@ -72,3 +72,27 @@ Logs contain endpoint names and outcome classes, never URL/header/body secrets.
 
 Persistence or an MQ sink is deferred until replay, a second full-stream
 consumer, or an already-operated downstream durable bus requires it.
+
+# Webhook v2 (opt-in)
+
+Set `schemaVersion: 2` on a `pushTarget` to receive the Message-only v2
+notification instead of the v1 envelope. Selection is per endpoint; v1 stays
+the default and is unchanged.
+
+The v2 body is `{schema_version, event, occurred_at, message}` where `message`
+is a Message snapshot: identities, sender, times, content type, text or
+caption with `formatted_text.entities`, bounded reply/forward context, safe
+media flags, and delete facts. `formatted_text.entities` entries carry
+`offset`, `length`, `type`, and — only for `textEntityTypeTextUrl` (a hidden
+anchor) — the `url` key copied verbatim from the source entity. The URL may
+use any scheme the source supplies (`https://`, `tg://`, others) and may be
+the empty string, which is still emitted as `"url": ""`: present-but-empty is
+distinct from absent. No scheme or host allowlist, no per-field length limit,
+no truncation, and no URL fetching or preview generation exist anywhere in the
+push path. Link preview data and media file data remain absent.
+
+The URL is untrusted input: it is origin data from Telegram messages, not a
+budva assertion. Consumers must not fetch, resolve, or follow it without
+their own request policy, and must not treat its presence as endorsement.
+A whole-payload size limit belongs to the transport layer and fails the
+delivery explicitly; fields are never rewritten or truncated to fit.
