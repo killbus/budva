@@ -99,3 +99,16 @@ Handler code and tests were self-reviewed statically: field names
 (`TextEntityTypeType()` returns `TypeTextEntityTypeTextUrl` /
 `TypeTextEntityTypeUrl`), and imports verified against the go-tdlib v0.7.6
 module cache (`client/type.go:26729`, `:26377`, `:3598`, `:26751`, `:26397`).
+
+## Closeout (2026-12-09)
+
+- Pushed branch `feat/webhook-v2-text-link-url` (feature commit `209cbf6`,
+  then `42738d3` CI evidence and `371ed71` PR record).
+- `ci-test` run 48294330913 (workflow_dispatch): **success**, cold TDLib build.
+- PR #17 opened against `main`; PR-triggered `ci-test` run 48318543132 on
+  `371ed71`: **success** (`go vet ./...`, `go test ./internal/...`,
+  progressive download proof).
+- PR #17 squash-merged as `39329a3`; post-merge `main` run 48338920552 on
+  `39329a3`: **success**.
+- Task closed as completed and archived. v1 behavior remains byte-identical;
+  no other delivery-layer or media behavior changed.
