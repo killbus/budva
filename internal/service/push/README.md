@@ -96,3 +96,28 @@ budva assertion. Consumers must not fetch, resolve, or follow it without
 their own request policy, and must not treat its presence as endorsement.
 A whole-payload size limit belongs to the transport layer and fails the
 delivery explicitly; fields are never rewritten or truncated to fit.
+
+## Known lossy boundaries
+
+The v2 body is a bounded projection of the source message, not a copy of it.
+These losses are deliberate and are part of the contract:
+
+- Link previews (`web_page`) are not projected: preview title, description,
+  site name, thumbnails and the preview URL are absent even when the
+  recipient saw a preview card. A URL that exists only as a preview is not
+  represented at all.
+- Text entity types that are empty or fail the bounded discriminator check
+  (ASCII letters, digits, `.` and `-`, at most 128 bytes) are omitted without
+  a placeholder. An entity list can therefore under-report what the source
+  contained; a missing entity is not proof that none existed.
+- Content types outside the pinned set become `unknown` with `source_type`
+  when that discriminator is itself valid; otherwise only `unknown` remains.
+- Media is described by content type and the two safe flags only: no file
+  IDs, sizes, thumbnails, covers, download state or direct links.
+- `deleted` events carry identity and delete facts only; the last
+  pre-deletion snapshot is not included.
+- `offset` and `length` are TDLib UTF-16 code units over `text`; consumers
+  must slice in UTF-16, not bytes or runes.
+- Delivery semantics match v1: one attempt without retry or durability,
+  unordered events, and last-write-wins by `occurred_at`. Consumers must
+  cache their own history to render deletions.
